@@ -1,0 +1,43 @@
+#version 450
+
+layout(local_size_x = 16, local_size_y = 16) in;
+
+layout(set = 0, binding = 0) readonly buffer InBuf {
+    vec4 src[];
+};
+
+layout(set = 0, binding = 1) writeonly buffer OutBuf {
+    vec4 dst[];
+};
+
+layout(push_constant) uniform PushConstants {
+    uint width;
+    uint height;
+    float sat_scale;
+    float brightness_shift;
+    float contrast_factor;
+    float black_level;
+    float gain;
+} pc;
+
+void main() {
+    const uint x = gl_GlobalInvocationID.x;
+    const uint y = gl_GlobalInvocationID.y;
+
+    if (x >= pc.width || y >= pc.height) {
+        return;
+    }
+
+    const uint idx = y * pc.width + x;
+
+    vec4 c = src[idx];
+
+    float gray = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));
+    vec3 sat = gray * (1.0 - pc.sat_scale) + c.rgb * pc.sat_scale;
+
+    vec3 bc = (sat - vec3(0.5)) * pc.contrast_factor + vec3(pc.brightness_shift + 0.5);
+
+    vec3 outRgb = (bc - vec3(pc.black_level)) * pc.gain;
+
+    dst[idx] = vec4(outRgb, c.a);
+}
